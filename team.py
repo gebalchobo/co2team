@@ -164,6 +164,14 @@ def simulate(c, B):
         info.update(lit_best_yield=round(top, 2), lit_p90_yield=round(p90, 2), n_lit=len(ys))
         if y > top * 1.3: flags.append('문헌 최고 수율(%.1f%%)의 1.3배 초과 — 근거 없는 도약' % top)
         info['beats_literature'] = y > top
+    am = c.get('atom_model') or {}
+    M = am.get('dopant') if isinstance(am, dict) else None
+    if isinstance(M, str) and 1 <= len(M) <= 2 and M[0].isupper():
+        try:
+            info['atom'] = atom_tool.screen(M)
+            d = info['atom'].get('dE_Ov_vs_In2O3')
+            if d is not None and d < -1.5: flags.append('빈자리 과다(dE_Ov %.2f eV) — 과환원·금속 In 석출 위험' % d)
+        except Exception as e: info['atom_error'] = repr(e)[:120]
     return {'pass': not flags, 'flags': flags, 'info': info}
 
 # ---------- 4. 근거 검증 ----------
@@ -202,13 +210,14 @@ def update_playbook(redres):
 # ---------- 6. 제안·개정 ----------
 SCHEMA = ('JSON만: {"name","route":"methanol|FT|other","composition","synthesis","conditions":{"T_C","P_MPa","H2_CO2","GHSV"},'
           '"co2_conv_pct"(숫자),"c5_11_sel_pct"(탄화수소 중 C5-C11 비율, 숫자),"co_sel_pct"(숫자),"stability_h"(숫자),"mechanism",'
-          '"refs":[{"doi","근거로 쓴 문장"}],"novelty","risks","sim_plan":"검증용 계산(DFT·미시동력학) 계획"}')
+          '"refs":[{"doi","근거로 쓴 문장"}],"novelty","risks","atom_model":{"host":"In2O3(111)","dopant":"원소기호 1개(In2O3 계열일 때만, 아니면 null)"}}')
 
 def propose(C, lane, champs):
     seed = retrieve(C, LANES[lane] + ' CO2 hydrogenation gasoline C5+ zeolite iron oxide')
     allowed = {e['doi'] for e in seed}
     p = (f'너는 CO2 수소화 촉매 개발자다. 분야: {LANES[lane]}. 목표: CO2+H2 → 휘발유(C5-C11) 1단 공정에서 문헌 최고 수율을 넘는 촉매.\n'
          f'현재 챔피언: {[(x["name"], x["final"]) for x in champs]}\n'
+         '[원자 계산 결과: In2O3(111) 표면 도핑별 산소 빈자리 생성에너지 변화 dE_Ov(eV, 음수=빈자리 쉬움)와 CO2 흡착 eV, CHGNet]\n' + json.dumps(atom_tool.table(), ensure_ascii=False) + '\n'
          '아래 실제 논문만 근거로 써라. refs의 doi는 반드시 아래 목록에서만 고르고, 성능 수치는 인용 논문의 실측치에서 출발해 '
          '개선 이유를 메커니즘으로 설명하라. 목록에 없는 논문을 쓰면 즉시 탈락한다.\n'
          + '\n'.join(f"({e['doi']}, {e['year']}, {e['journal']}) {e['title']}: {e['abs'][:900]}" for e in seed) + '\n' + SCHEMA)

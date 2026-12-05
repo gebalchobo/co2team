@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['team.py', '.github/workflows/**']
+    paths: ['team.py', 'atom_tool.py', '.github/workflows/**']
 concurrency: {group: team, cancel-in-progress: false}
 jobs:
   run:
@@ -15,6 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
+      - run: pip install -q chgnet
       - name: 팀 가동(5시간 40분) + 30분마다 결과 저장
         env: {NVKEY: '${{ secrets.NVKEY }}', TEAM_DIR: '${{ github.workspace }}/data/', TZ: Asia/Seoul}
         run: |
