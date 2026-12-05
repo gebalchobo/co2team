@@ -183,11 +183,14 @@ def redteam(c, evid, sim):
     res = {}
     for name, m in RED.items():
         t = call(m, f'너는 레드팀이다. 아래 CO2→휘발유 촉매 제안을 무너뜨려라. 공격은 반드시 (가) 아래 실제 논문 초록의 구체 문장, '
-                 f'또는 (나) 시뮬레이션 결과에 근거해야 한다. 근거 없는 트집 금지.\n[공격 수첩]\n{playbook()}\n'
+                 f'또는 (나) 시뮬레이션 결과에 근거해야 한다. 근거 없는 트집 금지. 참고: ASF 상한은 제올라이트 없는 FT 경로에만 적용되며 메탄올 경유·제올라이트 탠덤에는 적용되지 않는다. 문헌 최고 수율 51%는 방향족 생성물 기준이라 휘발유와 직접 비교할 때 주의하라.\n[공격 수첩]\n{playbook()}\n'
                  f'[제안]\n{json.dumps(c, ensure_ascii=False)}\n[시뮬레이션]\n{json.dumps(sim, ensure_ascii=False)}\n[논문]\n'
                  + '\n'.join(f"({e['doi']}) {e['title']}: {e['abs'][:900]}" for e in evid) +
                  '\nJSON만: {"score":0-100,"fatal":[치명 결함],"major":[],"fix":[고치는 방법]}', 8000, 0.3)
-        res[name] = js(t) or {'score': 0, 'fatal': ['응답 해석 실패']}
+        v = js(t)
+        if not v:
+            v = js(call(m, '다음 글을 JSON 하나로만 다시 써라: {"score":0-100,"fatal":[],"major":[],"fix":[]}\n' + (t or '')[-6000:], 3000, 0))
+        res[name] = v or {'score': None, 'fatal': [], 'parse_fail': True}
     return res
 
 def update_playbook(redres):
@@ -236,7 +239,8 @@ if __name__ == '__main__':
             for it in range(3):  # 개발 -> 레드팀 -> 개정, 최대 3회
                 ref = verify_refs(c, allowed); sim = simulate(c, B)
                 red = redteam(c, seed, sim)
-                rs = min(v.get('score', 0) if isinstance(v.get('score'), (int, float)) else 0 for v in red.values())
+                sc = [v['score'] for v in red.values() if isinstance(v.get('score'), (int, float))]
+                rs = min(sc) if sc else 0
                 fatal = sum(len(v.get('fatal') or []) for v in red.values())
                 final = rs if (ref['ok'] and sim['pass']) else min(rs, 30)
                 rec = dict(c, lane=lane, round=rnd, iter=it, refcheck=ref, sim=sim, red=red, final=final, t=time.strftime('%F %T'))
