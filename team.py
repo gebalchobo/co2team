@@ -181,6 +181,19 @@ def verify_refs(c, allowed):
     bad = [d for d in dois if d not in allowed]
     return {'n': len(dois), 'fake': bad, 'ok': len(dois) > 0 and not bad}
 
+# ---------- 4b. 선행기술 검사 ----------
+def prior_art(c):
+    hits, q = novelty.search(c)
+    hits = [h for h in hits if 'error' not in h]
+    if not hits: return {'checked': False, 'query': q}
+    t = call(RED['적2(미스트랄)'], '아래 촉매 제안이 아래 선행 논문·특허에 이미 공개되어 있는지 판정하라. 같은 원소 조합과 같은 용도(CO2→탄화수소)면 "공개됨". '
+             '일부만 겹치면 "부분 겹침"과 겹치는 문헌 id. 판정은 문헌 문장 근거로만.\nJSON만: {"verdict":"공개됨|부분 겹침|새로움","same_as":[문헌 id],"difference":"제안만의 차이"}\n'
+             f'[제안]\n{json.dumps({k: c.get(k) for k in ("name","composition","synthesis","novelty")}, ensure_ascii=False)}\n[선행기술]\n'
+             + '\n'.join(f"({h['kind']} {h['id']}, {h['year']}) {h['title']}: {h['text']}" for h in hits), 6000, 0)
+    v = js(t) or {}
+    v.update(checked=True, query=q, n_hits=len(hits), n_patents=sum(1 for h in hits if h['kind'] == '특허'))
+    return v
+
 # ---------- 5. 레드팀 ----------
 def playbook():
     try: return open(D + 'redteam_playbook.md').read()
@@ -218,6 +231,7 @@ def propose(C, lane, champs):
     p = (f'너는 CO2 수소화 촉매 개발자다. 분야: {LANES[lane]}. 목표: CO2+H2 → 휘발유(C5-C11) 1단 공정에서 문헌 최고 수율을 넘는 촉매.\n'
          f'현재 챔피언: {[(x["name"], x["final"]) for x in champs]}\n'
          '[원자 계산 결과: In2O3(111) 표면 도핑별 산소 빈자리 생성에너지 변화 dE_Ov(eV, 음수=빈자리 쉬움)와 CO2 흡착 eV, CHGNet]\n' + json.dumps(atom_tool.table(), ensure_ascii=False) + '\n'
+         '[선행기술 금지] In2O3/HZSM-5(Nat Chem 2017), Na-Fe3O4/HZSM-5(Nat Commun 2017, 미국특허 US10472573), In2O3-ZrO2/HZSM-5, ZnZrOx/제올라이트 탠덤은 이미 공개·특허된 조합이다. 이를 그대로 쓰지 말고, 구성 원소·구조·배열 중 적어도 하나가 공개 문헌·특허에 없는 조합을 제안하고 "novelty"에 무엇이 새로운지 구체적으로 적어라.\n'
          '아래 실제 논문만 근거로 써라. refs의 doi는 반드시 아래 목록에서만 고르고, 성능 수치는 인용 논문의 실측치에서 출발해 '
          '개선 이유를 메커니즘으로 설명하라. 목록에 없는 논문을 쓰면 즉시 탈락한다.\n'
          + '\n'.join(f"({e['doi']}, {e['year']}, {e['journal']}) {e['title']}: {e['abs'][:900]}" for e in seed) + '\n' + SCHEMA)
@@ -246,15 +260,16 @@ if __name__ == '__main__':
             c, seed, allowed = propose(C, lane, champs())
             if not c: log(lane, '제안 해석 실패'); continue
             for it in range(3):  # 개발 -> 레드팀 -> 개정, 최대 3회
-                ref = verify_refs(c, allowed); sim = simulate(c, B)
+                ref = verify_refs(c, allowed); sim = simulate(c, B); pa = prior_art(c)
+                if pa.get('verdict') == '공개됨': sim['flags'].append('선행기술에 이미 공개됨: ' + ', '.join(map(str, pa.get('same_as') or []))[:200]); sim['pass'] = False
                 red = redteam(c, seed, sim)
                 sc = [v['score'] for v in red.values() if isinstance(v.get('score'), (int, float))]
                 rs = min(sc) if sc else 0
                 fatal = sum(len(v.get('fatal') or []) for v in red.values())
                 final = rs if (ref['ok'] and sim['pass']) else min(rs, 30)
-                rec = dict(c, lane=lane, round=rnd, iter=it, refcheck=ref, sim=sim, red=red, final=final, t=time.strftime('%F %T'))
+                rec = dict(c, lane=lane, round=rnd, iter=it, refcheck=ref, sim=sim, prior_art=pa, red=red, final=final, t=time.strftime('%F %T'))
                 open(D + 'log.jsonl', 'a').write(json.dumps(rec, ensure_ascii=False) + '\n')
-                log(f'R{rnd}{lane}{it}', c.get('name'), '최종', final, '레드', rs, '치명', fatal, '가짜인용', len(ref['fake']), '시뮬', sim['flags'])
+                log(f'R{rnd}{lane}{it}', c.get('name'), '최종', final, '레드', rs, '치명', fatal, '가짜인용', len(ref['fake']), '선행', pa.get('verdict'), '시뮬', sim['flags'])
                 if ref['ok'] and sim['pass'] and fatal == 0 and rs >= 70:
                     open(D + 'champions.jsonl', 'a').write(json.dumps(rec, ensure_ascii=False) + '\n'); break
                 n = revise(c, red, sim, seed)

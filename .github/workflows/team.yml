@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['team.py', 'atom_tool.py', '.github/workflows/**']
+    paths: ['team.py', 'atom_tool.py', 'novelty.py', '.github/workflows/**']
 concurrency: {group: team, cancel-in-progress: false}
 jobs:
   run:
