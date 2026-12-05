@@ -2,6 +2,9 @@ name: co2-catalyst-team
 on:
   schedule: [{cron: '0 */6 * * *'}]   # 6시간마다 새로 시작(작업 1회 최대 6시간)
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['team.py', '.github/workflows/**']
 concurrency: {group: team, cancel-in-progress: false}
 jobs:
   run:
