@@ -7,3 +7,4 @@ state/
 data/log_*.jsonl
 data/champions_*.jsonl
 data/team_*.log
+data/redteam_playbook*.md

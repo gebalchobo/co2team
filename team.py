@@ -202,7 +202,7 @@ def prior_art(c):
 
 # ---------- 5. 레드팀 ----------
 def playbook():
-    try: return open(D + 'redteam_playbook.md').read()
+    try: return open(D + 'redteam_playbook' + SFX + '.md').read()
     except FileNotFoundError:
         return '- 인용 논문의 수치와 제안 수치를 대조하라\n- 고전환율과 고선택도의 상충을 무시했는지 보라\n- 합성법이 주장한 구조를 실제로 만들 수 있는지 보라\n- 반응 중 상변화(탄화철 산화, 제올라이트 탈알루미늄)를 무시했는지 보라'
 
@@ -225,7 +225,7 @@ def update_playbook(redres):
     t = call(RED['적1(네모트론)'], '레드팀 공격 수첩을 고쳐 써라. 이번 공격에서 효과적이었던 새 공격 유형을 일반화해 추가하고, 중복은 합쳐라. '
              '20줄 이내, 각 줄은 "- "로 시작. 수첩만 출력.\n[현재 수첩]\n' + playbook() + '\n[이번 공격]\n' + json.dumps(redres, ensure_ascii=False)[:6000], 6000, 0.3)
     lines = [l for l in t.splitlines() if l.strip().startswith('- ')][:20]
-    if len(lines) >= 4: open(D + 'redteam_playbook.md', 'w').write('\n'.join(lines))
+    if len(lines) >= 4: open(D + 'redteam_playbook' + SFX + '.md', 'w').write('\n'.join(lines))
 
 # ---------- 6. 제안·개정 ----------
 SCHEMA = ('JSON만: {"name","route":"methanol|FT|other","composition","synthesis","conditions":{"T_C","P_MPa","H2_CO2","GHSV"},'
