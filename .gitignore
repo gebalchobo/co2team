@@ -1,0 +1,6 @@
+# 촉매 아이디어가 담긴 파일은 평문으로 올리지 않음 (암호화본만 data_enc/에 저장)
+data/log.jsonl
+data/champions.jsonl
+data/team.log
+__pycache__/
+state/
