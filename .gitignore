@@ -4,3 +4,6 @@ data/champions.jsonl
 data/team.log
 __pycache__/
 state/
+data/log_*.jsonl
+data/champions_*.jsonl
+data/team_*.log

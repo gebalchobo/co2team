@@ -15,15 +15,18 @@ BAN = re.compile('deepseek|qwen|kimi|moonshot|glm|minimax|baichuan|internlm|doub
 LANES = {
     'A': '금속산화물(In2O3, ZnZrOx 등) + 제올라이트 메탄올 경유 탠덤',
     'B': 'Fe계 개질 피셔-트롭시(Na/K 촉진 Fe, Fe5C2 등) + 제올라이트',
-    'C': 'A·B에 없는 새 구조(계면 공학, 코어-셸, 이중 기능 등)'}
+    'C': 'A·B에 없는 새 구조(계면 공학, 코어-셸, 이중 기능 등)',
+    'D': '기존 CO2 수소화에서 거의 안 쓰인 새 활성 물질(전이금속 질화물·인화물·붕화물, 고엔트로피 산화물, MXene 등) + 제올라이트 — 선행기술과 겹치지 않는 것이 최우선'}
 QUERIES = ['CO2 hydrogenation gasoline zeolite', 'CO2 hydrogenation C5+ hydrocarbons iron catalyst',
            'In2O3 ZSM-5 CO2 gasoline', 'CO2 to aromatics bifunctional catalyst', 'Na-Fe3O4 HZSM-5 CO2 gasoline',
            'CO2 hydrogenation liquid fuels tandem catalyst', 'ZnZrO zeolite CO2 hydrocarbons', 'Fe5C2 CO2 hydrogenation olefins',
            'CO2 Fischer-Tropsch potassium promoted iron', 'methanol to gasoline zeolite CO2 hydrogenation oxide']
+LANE = os.environ.get('LANE', '')
+SFX = ('_' + LANE) if LANE else ''
 use = {'in': 0, 'out': 0, 'calls': 0}
-try: use.update(json.load(open(D + 'usage.json')))
+try: use.update(json.load(open(D + 'usage' + SFX + '.json')))
 except Exception: pass
-def log(*a): open(D + 'team.log', 'a').write(time.strftime('%m-%d %H:%M:%S ') + ' '.join(map(str, a))[:600] + '\n')
+def log(*a): open(D + 'team' + SFX + '.log', 'a').write(time.strftime('%m-%d %H:%M:%S ') + ' '.join(map(str, a))[:600] + '\n')
 
 def call(m, msg, mx=4000, temp=0.6):
     assert not BAN.search(m)
@@ -43,7 +46,7 @@ def call(m, msg, mx=4000, temp=0.6):
                         t = (ch.get('delta') or {}).get('content')
                         if t: out.append(t)
             use['in'] += u.get('prompt_tokens', 0); use['out'] += u.get('completion_tokens', 0); use['calls'] += 1
-            json.dump(use, open(D + 'usage.json', 'w'))
+            json.dump(use, open(D + 'usage' + SFX + '.json', 'w'))
             return ''.join(out)
         except urllib.error.HTTPError as e:
             log('HTTP', e.code, m)
@@ -191,7 +194,9 @@ def prior_art(c):
              '일부만 겹치면 "부분 겹침"과 겹치는 문헌 id. 판정은 문헌 문장 근거로만.\nJSON만: {"verdict":"공개됨|부분 겹침|새로움","same_as":[문헌 id],"difference":"제안만의 차이"}\n'
              f'[제안]\n{json.dumps({k: c.get(k) for k in ("name","composition","synthesis","novelty")}, ensure_ascii=False)}\n[선행기술]\n'
              + '\n'.join(f"({h['kind']} {h['id']}, {h['year']}) {h['title']}: {h['text']}" for h in hits), 6000, 0)
-    v = js(t) or {}
+    v = js(t)
+    if not v: v = js(call(PROPOSER[0], '다음을 JSON 하나로만 다시 써라: {"verdict":"공개됨|부분 겹침|새로움","same_as":[],"difference":""}\n' + (t or '')[-5000:], 3000, 0))
+    v = v or {}
     v.update(checked=True, query=q, n_hits=len(hits), n_patents=sum(1 for h in hits if h['kind'] == '특허'))
     return v
 
@@ -202,17 +207,18 @@ def playbook():
         return '- 인용 논문의 수치와 제안 수치를 대조하라\n- 고전환율과 고선택도의 상충을 무시했는지 보라\n- 합성법이 주장한 구조를 실제로 만들 수 있는지 보라\n- 반응 중 상변화(탄화철 산화, 제올라이트 탈알루미늄)를 무시했는지 보라'
 
 def redteam(c, evid, sim):
-    res = {}
-    for name, m in RED.items():
-        t = call(m, f'너는 레드팀이다. 아래 CO2→휘발유 촉매 제안을 무너뜨려라. 공격은 반드시 (가) 아래 실제 논문 초록의 구체 문장, '
-                 f'또는 (나) 시뮬레이션 결과에 근거해야 한다. 근거 없는 트집 금지. 참고: ASF 상한은 제올라이트 없는 FT 경로에만 적용되며 메탄올 경유·제올라이트 탠덤에는 적용되지 않는다. 문헌 최고 수율 51%는 방향족 생성물 기준이라 휘발유와 직접 비교할 때 주의하라.\n[공격 수첩]\n{playbook()}\n'
-                 f'[제안]\n{json.dumps(c, ensure_ascii=False)}\n[시뮬레이션]\n{json.dumps(sim, ensure_ascii=False)}\n[논문]\n'
-                 + '\n'.join(f"({e['doi']}) {e['title']}: {e['abs'][:900]}" for e in evid) +
-                 '\nJSON만: {"score":0-100,"fatal":[치명 결함],"major":[],"fix":[고치는 방법]}', 8000, 0.3)
-        v = js(t)
-        if not v:
-            v = js(call(m, '다음 글을 JSON 하나로만 다시 써라: {"score":0-100,"fatal":[],"major":[],"fix":[]}\n' + (t or '')[-6000:], 3000, 0))
-        res[name] = v or {'score': None, 'fatal': [], 'parse_fail': True}
+    from concurrent.futures import ThreadPoolExecutor
+    prompt = (f'너는 레드팀이다. 아래 CO2→휘발유 촉매 제안을 무너뜨려라. 공격은 반드시 (가) 아래 실제 논문 초록의 구체 문장, '
+              f'또는 (나) 시뮬레이션 결과에 근거해야 한다. 근거 없는 트집 금지. 참고: ASF 상한은 제올라이트 없는 FT 경로에만 적용되며 메탄올 경유·제올라이트 탠덤에는 적용되지 않는다. 문헌 최고 수율 51%는 방향족 생성물 기준이라 휘발유와 직접 비교할 때 주의하라.\n[공격 수첩]\n{playbook()}\n'
+              f'[제안]\n{json.dumps(c, ensure_ascii=False)}\n[시뮬레이션]\n{json.dumps(sim, ensure_ascii=False)}\n[논문]\n'
+              + '\n'.join(f"({e['doi']}) {e['title']}: {e['abs'][:900]}" for e in evid) +
+              '\nJSON만: {"score":0-100,"fatal":[치명 결함],"major":[],"fix":[고치는 방법]}')
+    def one(m):
+        v = js(call(m, prompt, 8000, 0.3))
+        if not v and m != PROPOSER[0]: v = js(call(PROPOSER[0], prompt, 8000, 0.3))
+        return v or {'score': None, 'fatal': [], 'parse_fail': True}
+    with ThreadPoolExecutor(2) as ex:
+        res = dict(zip(RED, ex.map(one, RED.values())))
     return res
 
 def update_playbook(redres):
@@ -245,8 +251,11 @@ def revise(c, red, sim, seed):
     return js(call(PROPOSER[0], p, 16000, 0.4))
 
 def champs():
-    try: return sorted([json.loads(l) for l in open(D + 'champions.jsonl')], key=lambda x: -x['final'])[:5]
-    except FileNotFoundError: return []
+    import glob
+    out = []
+    for f in glob.glob(D + 'champions*.jsonl'):
+        out += [json.loads(l) for l in open(f)]
+    return sorted(out, key=lambda x: -x['final'])[:5]
 
 # ---------- 본 순환 ----------
 if __name__ == '__main__':
@@ -257,7 +266,7 @@ if __name__ == '__main__':
     rnd = 0
     while True:
         rnd += 1
-        for lane in LANES:
+        for lane in ([LANE] if LANE in LANES else LANES):
             c, seed, allowed = propose(C, lane, champs())
             if not c: log(lane, '제안 해석 실패'); continue
             for it in range(3):  # 개발 -> 레드팀 -> 개정, 최대 3회
@@ -269,10 +278,10 @@ if __name__ == '__main__':
                 fatal = sum(len(v.get('fatal') or []) for v in red.values())
                 final = rs if (ref['ok'] and sim['pass']) else min(rs, 30)
                 rec = dict(c, lane=lane, round=rnd, iter=it, refcheck=ref, sim=sim, prior_art=pa, red=red, final=final, t=time.strftime('%F %T'))
-                open(D + 'log.jsonl', 'a').write(json.dumps(rec, ensure_ascii=False) + '\n')
+                open(D + 'log' + SFX + '.jsonl', 'a').write(json.dumps(rec, ensure_ascii=False) + '\n')
                 log(f'R{rnd}{lane}{it}', c.get('name'), '최종', final, '레드', rs, '치명', fatal, '가짜인용', len(ref['fake']), '선행', pa.get('verdict'), '시뮬', sim['flags'])
                 if ref['ok'] and sim['pass'] and fatal == 0 and rs >= 70:
-                    open(D + 'champions.jsonl', 'a').write(json.dumps(rec, ensure_ascii=False) + '\n'); break
+                    open(D + 'champions' + SFX + '.jsonl', 'a').write(json.dumps(rec, ensure_ascii=False) + '\n'); break
                 n = revise(c, red, sim, seed)
                 if not n: break
                 c = n

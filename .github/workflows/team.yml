@@ -5,9 +5,12 @@ on:
   push:
     branches: [main]
     paths: ['team.py', 'atom_tool.py', 'novelty.py', '.github/workflows/**']
-concurrency: {group: team, cancel-in-progress: false}
+concurrency: {group: team4, cancel-in-progress: false}
 jobs:
   run:
+    strategy:
+      fail-fast: false
+      matrix: {lane: [A, B, C, D]}   # 4갈래 동시 가동
     runs-on: ubuntu-latest
     timeout-minutes: 355
     permissions: {contents: write, actions: write}
@@ -18,23 +21,23 @@ jobs:
       - run: pip install -q chgnet
       - name: 작업 상태 복원(비공개 캐시 — 평문은 저장소에 올리지 않음)
         uses: actions/cache/restore@v4
-        with: {path: state, key: 'state-${{ github.run_id }}', restore-keys: 'state-'}
+        with: {path: state, key: 'state-${{ matrix.lane }}-${{ github.run_id }}', restore-keys: 'state-${{ matrix.lane }}-'}
       - name: 팀 가동(5시간 40분) + 30분마다 암호화 저장
-        env: {NVKEY: '${{ secrets.NVKEY }}', TEAM_DIR: '${{ github.workspace }}/data/', TZ: Asia/Seoul}
+        env: {NVKEY: '${{ secrets.NVKEY }}', TEAM_DIR: '${{ github.workspace }}/data/', TZ: Asia/Seoul, LANE: '${{ matrix.lane }}'}
         run: |
           cp -n state/* data/ 2>/dev/null || true
           git config user.name team-bot; git config user.email team-bot@users.noreply.github.com
-          save() { ./encrypt.sh; mkdir -p state; cp data/log.jsonl data/champions.jsonl data/team.log state/ 2>/dev/null || true
-                   git add data data_enc; git commit -qm "결과 저장(암호화) $(date '+%F %H:%M')" && { git pull -q --rebase -X ours || true; git push -q || true; }; }
+          save() { ./encrypt.sh; mkdir -p state; cp data/log_$LANE.jsonl data/champions_$LANE.jsonl data/team_$LANE.log data/usage_$LANE.json state/ 2>/dev/null || true
+                   git add data data_enc; git commit -qm "결과 저장(암호화) $LANE $(date '+%F %H:%M')" && for i in 1 2 3 4 5; do git pull -q --rebase -X ours && git push -q && break; git rebase --abort 2>/dev/null; sleep $((RANDOM % 20 + 5)); done; }
           ( while true; do sleep 1800; save > /dev/null 2>&1; done ) &
           timeout 20400 bash -c 'while true; do python3 -u team.py > /dev/null 2>&1; grep -q "키 만료" data/alerts.txt 2>/dev/null && exit 0; sleep 20; done' || true
           save > /dev/null 2>&1 || true
       - name: 작업 상태 보관
         if: always()
         uses: actions/cache/save@v4
-        with: {path: state, key: 'state-${{ github.run_id }}'}
+        with: {path: state, key: 'state-${{ matrix.lane }}-${{ github.run_id }}'}
       - name: 끝나자마자 다음 차례 시작(쉬지 않고 이어달리기)
-        if: always()
+        if: always() && matrix.lane == 'A'
         env: {GH_TOKEN: '${{ github.token }}'}
         run: |
           grep -q "키 만료" data/alerts.txt 2>/dev/null && { echo "키 만료 — 새 키 필요"; exit 0; }
