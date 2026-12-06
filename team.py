@@ -3,6 +3,7 @@ import os
 # 흐름: 문헌 수집(OpenAlex 실논문) -> 성능 자료 추출 -> 제안 -> 근거 검증(DOI 대조)
 #       -> 시뮬레이션(물질수지·ASF·문헌 성능 경계) -> 레드팀 2개 혈통 공격 -> 개정 -> 판정
 #       레드팀은 매 차례 '공격 수첩'을 스스로 고쳐 쓴다.
+import atom_tool, novelty
 import json, time, urllib.request, urllib.error, urllib.parse, random, re, os, math
 D = os.environ.get('TEAM_DIR', '/home/claude/co2team/')
 K = os.environ.get('NVKEY') or open('/home/claude/.nvkey').read().strip()
