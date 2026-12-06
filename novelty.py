@@ -26,7 +26,11 @@ def patents(q, n=8):
         return out
     except Exception as e: return [{'kind': '특허', 'error': repr(e)[:100]}]
 def search(c):
-    comp = ' '.join(str(c.get(k) or '') for k in ('name', 'composition'))
+    comp = str(c.get('name') or '')
     words = re.findall(r'H?ZSM-\d+|SAPO-\d+|MCM-\d+|zeolite|carbide|spinel|perovskite|(?:[A-Z][a-z]?\d*)+(?:O[xX\d]*)?', comp)
-    q = ' '.join(dict.fromkeys(words))[:120] + ' CO2 hydrogenation gasoline'
-    return papers(q) + patents(q), q
+    words = [w for w in dict.fromkeys(words) if len(w) > 1][:5]
+    for k in (len(words), 3, 2):
+        q = ' '.join(words[:k]) + ' CO2 hydrogenation'
+        p = [h for h in papers(q) if 'error' not in h]
+        if p: break
+    return p + patents(q), q
