@@ -267,7 +267,7 @@ if __name__ == '__main__':
     while True:
         rnd += 1
         for lane in ([LANE] if LANE in LANES else LANES):
-            c, seed, allowed = propose(C, lane, champs())
+            c, seed, allowed = propose(C, lane, [])
             if not c: log(lane, '제안 해석 실패'); continue
             for it in range(3):  # 개발 -> 레드팀 -> 개정, 최대 3회
                 ref = verify_refs(c, allowed); sim = simulate(c, B); pa = prior_art(c)
@@ -280,6 +280,10 @@ if __name__ == '__main__':
                 rec = dict(c, lane=lane, round=rnd, iter=it, refcheck=ref, sim=sim, prior_art=pa, red=red, final=final, t=time.strftime('%F %T'))
                 open(D + 'log' + SFX + '.jsonl', 'a').write(json.dumps(rec, ensure_ascii=False) + '\n')
                 log(f'R{rnd}{lane}{it}', c.get('name'), '최종', final, '레드', rs, '치명', fatal, '가짜인용', len(ref['fake']), '선행', pa.get('verdict'), '시뮬', sim['flags'])
+                if final >= 60:
+                    # 유망 후보: 엔비디아 쪽 추가 개정을 멈추고 비공개 금고에만 보관(약관 §2.6·§3.3 대응)
+                    open(D + 'vault' + SFX + '.jsonl', 'a').write(json.dumps(rec, ensure_ascii=False) + '\n')
+                    log(f'R{rnd}{lane}{it}', '금고 보관(엔비디아 개정 중단)', final); break
                 if ref['ok'] and sim['pass'] and fatal == 0 and rs >= 70:
                     open(D + 'champions' + SFX + '.jsonl', 'a').write(json.dumps(rec, ensure_ascii=False) + '\n'); break
                 n = revise(c, red, sim, seed)

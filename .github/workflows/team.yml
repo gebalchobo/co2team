@@ -27,7 +27,7 @@ jobs:
         run: |
           cp -n state/* data/ 2>/dev/null || true
           git config user.name team-bot; git config user.email team-bot@users.noreply.github.com
-          save() { ./encrypt.sh; mkdir -p state; cp data/log_$LANE.jsonl data/champions_$LANE.jsonl data/team_$LANE.log data/usage_$LANE.json data/redteam_playbook_$LANE.md state/ 2>/dev/null || true
+          save() { ./encrypt.sh; mkdir -p state; cp data/log_$LANE.jsonl data/champions_$LANE.jsonl data/team_$LANE.log data/usage_$LANE.json data/redteam_playbook_$LANE.md data/vault_$LANE.jsonl state/ 2>/dev/null || true
                    git add data data_enc; git commit -qm "결과 저장(암호화) $LANE $(date '+%F %H:%M')" && for i in 1 2 3 4 5; do git pull -q --rebase -X ours && git push -q && break; git rebase --abort 2>/dev/null; sleep $((RANDOM % 20 + 5)); done; }
           ( while true; do sleep 1800; save > /dev/null 2>&1; done ) &
           timeout 20400 bash -c 'while true; do python3 -u team.py > /dev/null 2>&1; grep -q "키 만료" data/alerts.txt 2>/dev/null && exit 0; sleep 20; done' || true
