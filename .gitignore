@@ -9,3 +9,5 @@ data/champions_*.jsonl
 data/team_*.log
 data/redteam_playbook*.md
 data/vault*.jsonl
+data/log2_*.jsonl
+data/atom2_cache.json
