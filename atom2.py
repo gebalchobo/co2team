@@ -98,7 +98,7 @@ def screen(host, dopant=None):
     c = {}
     try: c = json.load(open(CACHE))
     except Exception: pass
-    key = f'{host}|{dopant or "-"}'
+    key = f'v3|{host}|{dopant or "-"}'
     if key in c: return c[key]
     if host not in HOSTS: return {'error': '모체 물질이 목록에 없음'}
     X, M = anion(host), cation(host)
@@ -125,8 +125,13 @@ def screen(host, dopant=None):
         eH = E(_ads(s, 'H', site, 1.7)) - Es - mol('H2') / 2
         eCO2 = min(E(_ads(s, 'CO2', i, 2.2), 300) for i in (site, near[0])) - Es - mol('CO2')
         eCO = E(_ads(s, 'CO', site, 2.0), 300) - Es - mol('CO')
+    Eox = 0.0
+    if X != 'O':
+        j = near[0]; o = s.copy(); o[j].symbol = 'O'; Eo = E(o)
+        muX = {'N': mol('NH3') - 1.5 * mol('H2'), 'C': mol('CH4') - 2 * mol('H2'), 'P': mol('PH3') - 1.5 * mol('H2')}[X]
+        Eox = Eo - Es + muX - (mol('H2O') - mol('H2'))
     r = dict(host=host, dopant=dopant, family=FAMILY[X], E_vac=round(Evac, 3), dG_H=round(eH + 0.24, 3),
-             E_CO2=round(eCO2, 3), E_CO=round(eCO, 3), n_atoms=len(s), ads_model=model)
+             E_CO2=round(eCO2, 3), E_CO=round(eCO, 3), n_atoms=len(s), ads_model=model, E_ox=round(Eox, 3))
     try: c = json.load(open(CACHE))
     except Exception: c = {}
     c[key] = r; json.dump(c, open(CACHE, 'w'), ensure_ascii=False, indent=0); return r
@@ -145,4 +150,7 @@ def score(r, ref):
     if r['E_vac'] < 0.3: notes.append('빈자리 자발 생성 — 구조 불안정'); s -= 10
     else: s += 15 * max(0, 1 - abs(d + 0.5) / 1.5)
     notes.append(f"빈자리 {r['E_vac']:.2f}(기준대비 {d:+.2f})")
+    # (5) 산화 안정성: 참고용 표시만(표면 한 자리 계산은 덩어리 산화 경향을 잘 못 잡음 — 판단은 레드팀이 함)
+    eo = r.get('E_ox', 0.0)
+    if r['family'] != '산화물': notes.append(f'표면 1자리 산화 에너지 {eo:+.2f} eV(참고용 — 표면 한 자리 치환이라 실제 산화 경향을 과소평가할 수 있음)')
     return round(max(0, min(60, s)), 1), notes

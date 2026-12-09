@@ -31,15 +31,16 @@ def propose(lane, hist):
     return c
 def redteam2(c, r, sc, notes):
     p = ('너는 레드팀이다. 아래 촉매 조합과 원자 계산 결과를 보고 실현성만 공격하라: 이 도핑이 실제로 격자에 들어가는가(이온 반경·산화수), '
-         '반응 조건(250~350℃, 3~5 MPa, H2/CO2=3, 물 생성)에서 상이 유지되는가(환원·산화·수화·탄화), 합성법이 그 구조를 만드는가, 계산 모델(얇은 표면·기계학습 퍼텐셜)의 한계로 지표가 틀렸을 가능성.\n'
+         '반응 조건(250~350℃, 3~5 MPa, H2/CO2=3, 물 생성)에서 상이 유지되는가(질화물·탄화물·인화물의 물·CO2에 의한 산화 포함; E_ox는 표면 한 자리 참고값), 합성법이 그 구조를 만드는가, 계산 모델의 한계로 지표가 틀렸을 가능성. 감점은 치명 결함이 확실할 때만 크게, 불확실하면 작게.\n'
          f'[조합]{json.dumps(c, ensure_ascii=False)}\n[계산]{json.dumps(r, ensure_ascii=False)}\n[계산 점수]{sc} {notes}\n'
-         'JSON만: {"penalty":0-30,"fatal":[치명 결함],"comment":"한두 문장"}')
+         'JSON만: {"penalty":0-20,"fatal":[치명 결함],"comment":"한두 문장"}')
     outs = []
     for m in RED.values():
         v = js(call(m, p, 6000, 0.2))
         if v and isinstance(v.get('penalty'), (int, float)): outs.append(v)
     if not outs: return {'penalty': 10, 'fatal': [], 'comment': '레드팀 응답 없음 — 기본 감점'}
-    return max(outs, key=lambda v: v['penalty'])
+    avg = sum(min(20, v['penalty']) for v in outs) / len(outs)        # 두 레드팀 평균(한쪽 극단값에 끌려가지 않게)
+    return {'penalty': round(avg, 1), 'fatal': [f for v in outs for f in (v.get('fatal') or [])][:6], 'comment': ' / '.join(str(v.get('comment', ''))[:150] for v in outs)}
 if __name__ == '__main__':
     ref = atom2.screen('In2O3'); log('v2 시작, 기준 In2O3', ref)
     while True:
@@ -54,6 +55,9 @@ if __name__ == '__main__':
             except Exception as e: log(lane, '계산 오류', repr(e)[:150]); continue
             sc, notes = atom2.score(r, ref)
             pa = prior_art({'name': f"{c['dopant'] or ''}-{c['host']} {c['zeolite']}", 'composition': c['host']})
+            if pa.get('verdict') not in ('새로움', '부분 겹침', '공개됨'):
+                pa = prior_art({'name': f"{c['dopant'] or ''}-{c['host']} {c['zeolite']}", 'composition': c['host']})
+            if pa.get('verdict') not in ('새로움', '부분 겹침', '공개됨'): pa['verdict'] = '판정 실패'
             nov = {'새로움': 30, '부분 겹침': 10}.get(pa.get('verdict'), 0)
             red = redteam2(c, r, sc, notes)
             final = round(max(0, sc + nov - red.get('penalty', 10)), 1)
