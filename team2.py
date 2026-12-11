@@ -22,7 +22,7 @@ def propose(lane, hist):
          f'모체 물질은 다음 중에서만: {hosts}. 지금 쏠림 때문에 금지된 모체: {banned}.\n'
          f'도핑 원소는 다음 중 1개 또는 없음: {DOPANTS}.\n'
          f'이미 시험한 조합(반복 금지): {tried}\n'
-         '좋은 활성상은 (1) 수소를 적당한 세기로 잡고 (2) CO2를 적당히 잡아 활성화하며 (3) CO에 막히지 않고 (4) 음이온 빈자리가 In2O3보다 약간 쉽게 생기되 구조가 무너지지 않는다.\n'
+         '채점 기준: 검증된 촉매 In2O3와 비교해 (1) 수소 활성화는 In2O3와 비슷한 세기를 유지하면서 (2) CO2를 In2O3보다 더 강하게(단 지나치지 않게) 활성화해야 한다 — 두 관문을 모두 통과해야 점수가 난다. 특히 산소 빈자리에서 CO2를 잘 잡는 조합을 찾아라.\n'
          'JSON만: {"host":"모체","dopant":"원소 또는 null","zeolite":"HZSM-5|SAPO-11|SAPO-34|Beta|MOR|none","idea":"왜 이 조합인지(물리화학 원리, 3문장)","synthesis":"합성 방법 한 줄"}')
     c = js(call(random.choice(PROPOSER), p, 6000, 0.9))
     if not c or c.get('host') not in hosts or c.get('host') in banned: return None
@@ -43,6 +43,12 @@ def redteam2(c, r, sc, notes):
     return {'penalty': round(avg, 1), 'fatal': [f for v in outs for f in (v.get('fatal') or [])][:6], 'comment': ' / '.join(str(v.get('comment', ''))[:150] for v in outs)}
 if __name__ == '__main__':
     ref = atom2.screen('In2O3'); log('v2 시작, 기준 In2O3', ref)
+    # 대조군 검증: 알려진 활성 촉매(In2O3, ZrO2+Zn≈ZnZrOx, ZnO+Cu≈Cu/ZnO)가 비활성(MgO)·RWGS형(CeO2)보다 높아야 채점이 타당
+    if LANE in ('A', ''):
+        for h, d in [('In2O3', None), ('ZrO2', 'Zn'), ('ZnO', 'Cu'), ('MgO', None), ('CeO2', None)]:
+            try:
+                rr = atom2.screen(h, d); log('대조군', h, d, atom2.score(rr, ref))
+            except Exception as e: log('대조군 오류', h, d, repr(e)[:100])
     while True:
         for lane in ([LANE] if LANE in LANES2 else LANES2):
             hist = history()

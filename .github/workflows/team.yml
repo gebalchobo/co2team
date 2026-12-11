@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
     paths: ['team.py', 'team2.py', 'atom2.py', 'atom_tool.py', 'novelty.py', '.github/workflows/**']
-concurrency: {group: team5, cancel-in-progress: false}
+concurrency: {group: team6, cancel-in-progress: false}
 jobs:
   run:
     strategy:
