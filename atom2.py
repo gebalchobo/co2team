@@ -148,12 +148,15 @@ def score(r, ref):
     # 관문: (1) 수소 활성화가 기준과 비슷한 수준(±0.5 eV) (2) CO2 활성화가 기준 이상이되 너무 강하지 않음(-1.5 eV까지).
     # 통과 시 '기준보다 CO2를 얼마나 더 잘 활성화하는가'로 점수가 오름. 기준 촉매 자체는 35점 근처. 실험 성능 예측이 아님.
     if 'error' in r: return 0, ['계산 불가']
+    # 깨진 계산 걸러내기: 물리적으로 말이 안 되는 값이면 0점(예: CeO2 대조군에서 CO +129 eV)
+    bad = [k for k in ('dG_H', 'dG_H_vac', 'E_CO2', 'E_CO2_vac', 'E_CO') if abs(r.get(k, 0)) > 6] + (['E_vac'] if r['E_vac'] < -1.0 or r['E_vac'] > 9 else [])
+    if bad: return 0, ['계산 깨짐: ' + ', '.join(bad)]
     refH = ref['dG_H']; refC = min(ref['E_CO2'], ref.get('E_CO2_vac', ref['E_CO2']))
-    H = min((r['dG_H'], r.get('dG_H_vac', r['dG_H'])), key=lambda x: abs(x - refH))
+    H = min((r['dG_H'], r.get('dG_H_vac', r['dG_H'])), key=lambda x: min(abs(x - refH), abs(x)))
     C = min(r['E_CO2'], r.get('E_CO2_vac', r['E_CO2']))
-    gH = abs(H - refH) < 0.5; gC = -1.5 <= C <= refC + 0.05
+    dH = min(abs(H - refH), abs(H)); gH = dH < 0.5; gC = -1.5 <= C <= refC + 0.05
     notes = [f"수소 {H:+.2f}(기준 {refH:+.2f}, {'통과' if gH else '탈락'})", f"CO2 {C:+.2f}(기준 {refC:+.2f}, {'통과' if gC else '탈락'})", f"CO {r['E_CO']:+.2f}", f"빈자리 {r['E_vac']:.2f}"]
-    fH = max(0, 1 - abs(H - refH) / 0.5); fC = max(0, min(1, (refC - C) / 0.6))
+    fH = max(0, 1 - dH / 0.5); fC = max(0, min(1, (refC - C) / 0.6))
     fCO = 1.0 if r['E_CO'] > -1.5 else max(0, 1 - (-1.5 - r['E_CO']))
     if gH and gC: s = 20 + 10 * fH + 25 * fC + 5 * fCO
     elif gH or gC: s = 8 + 6 * fH + 6 * fC
